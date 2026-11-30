@@ -2,6 +2,22 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
+test('settings show the fixed Nemotron model and omit retired speech controls',()=>{
+ const html=fs.readFileSync(require.resolve('../renderer/index.html'),'utf8'),app=fs.readFileSync(require.resolve('../renderer/app.js'),'utf8');
+ assert.match(html,/Nemotron Streaming English 0.6B/);assert.match(html,/id="threads"[^>]*value="4"/);
+ for(const id of ['speech-model','batch-size','python-path'])assert.equal(html.includes('id="'+id+'"'),false);
+ assert.doesNotMatch(html+app,/WhisperX|Python interpreter|Batch size|Silero VAD/);
+});
+test('recording preparation displays its stage and exposes Cancel',()=>{
+ const elements=new Map(),element=()=>({value:'',classList:{toggle(){}},childNodes:[],replaceChildren(){},append(){},setAttribute(){}});
+ const document={createElement:element,querySelectorAll:()=>[],getElementById:id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);}};
+ const state={active:false,busy:'preparing',speechProgress:'Loading word alignment…',history:[],recovery:{count:0,legacyCount:0},settings:require('../lib/settings.cjs').defaults};
+ const context=vm.createContext({document,state});
+ const source=fs.readFileSync(require.resolve('../renderer/app.js'),'utf8').split('\n').slice(1).join('\n').split('async function act')[0];
+ vm.runInContext(source+'\nrender(state);',context);
+ assert.equal(elements.get('status').textContent,state.speechProgress);
+ assert.equal(elements.get('cancel').hidden,false);assert.equal(elements.get('cancel').textContent,'Cancel preparation');
+});
 
 test('native capture denial cannot leave the renderer recording',async()=>{
  const source=fs.readFileSync(require.resolve('../renderer/app.js'),'utf8').replace(/^import '\.\/bridge\.js';\r?\n/,'');let stops=0;

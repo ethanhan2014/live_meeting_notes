@@ -22,7 +22,7 @@ function transcriptDirectory(){return settings.transcriptFolder||path.join(data,
 function state() {
   return {platform:process.platform,session:recording?.session || null,active:recording?.active || false,pending:recording?.pending || 0,
     busy,error:error || recording?.failure?.message || null,captureError:captureFailure || recording?.failure?.message || null,
-    ready:speech?.ready || false,closing,testing,paused,settings:{...settings,apiKey:''},hasApiKey:!!settings.apiKey,apiEnvPath,history,recovery,diagnostic,metrics:recording?.metrics || null,
+    ready:speech?.ready || false,speechProgress:speech?.progress || '',closing,testing,paused,settings:{...settings,apiKey:''},hasApiKey:!!settings.apiKey,apiEnvPath,history,recovery,diagnostic,metrics:recording?.metrics || null,
     scriptFiles,scriptSaveError,scriptsDirectory:transcriptDirectory()};
 }
 function broadcast(){send({event:'meeting-state',value:state()});}
@@ -97,7 +97,7 @@ function makeSpeech(){
 async function initialize(){
   root=path.join(data,'sessions');settingsPath=path.join(data,'settings.json');apiEnvPath=path.join(data,'.env');
   try{settings=validateSettings({...await loadSettings(settingsPath),...await loadApiConfig(apiEnvPath,path.join(__dirname,'.env'))});}catch(failure){error='Could not load settings: '+safeError(failure.message);}
-  resources=path.join(data,'whisperx');
+  resources=path.join(__dirname,'resources');
   speech=makeSpeech();
   jobs=new AIJobs(settings,path.join(__dirname,'schemas'));
   recording=new Recording(root,speech,changed);recording.threshold=settings.noiseThreshold;
@@ -122,8 +122,9 @@ async function initialize(){
       await ensureSpeech();if(closing)throw new Error('The app is closing.');await speech.startCapture(capture);
       if(closing)throw new Error('The app is closing.');if(captureFailure)throw new Error(captureFailure);
       recording.threshold=settings.noiseThreshold;await recording.start();
-      if(captureFailure)throw new Error(captureFailure);await refresh();
+      if(captureFailure)throw new Error(captureFailure);await refresh();if(captureFailure)throw new Error(captureFailure);
     }catch(failure){
+      if(captureFailure)failure=new Error(captureFailure);
       await speech.stopCapture().catch(()=>{});
       if(recording.active){recording.failure??=failure;recording.session.interruption=failure.message;await recording.stop().catch(()=>{});}
       throw failure;
@@ -192,7 +193,7 @@ async function initialize(){
   handle('meeting-rescan',async()=>{idle();scriptFiles=await listTranscripts(transcriptDirectory());scriptKey='';changed();return state();});
   handle('meeting-settings',value=>mutation(async()=>{
     const next=validateSettings(value);if(!next.apiKey&&next.apiProvider===settings.apiProvider&&next.apiBaseUrl===settings.apiBaseUrl)next.apiKey=settings.apiKey;await saveSettings(settingsPath,next);await saveApiEnv(apiEnvPath,next);
-    const restart=['threads','speechModel','batchSize','pythonExecutable'].some(key=>next[key]!==settings[key]);
+    const restart=next.threads!==settings.threads;
     settings=next;jobs.settings=settings;recording.threshold=settings.noiseThreshold;diagnostic=null;error=null;
     if(restart){speech.close();speech=makeSpeech();recording.engine=speech;}
   }));
@@ -200,7 +201,7 @@ async function initialize(){
     idle();busy='diagnostics';jobs.cancelled=false;error=null;diagnostic=null;changed();
     try{diagnostic=await jobs.testConnection();return diagnostic;}finally{busy=null;changed();finishClose();}
   });
-  handle('meeting-cancel',()=>jobs.cancel());
+  handle('meeting-cancel',()=>{if(busy==='preparing'){captureFailure='Recording preparation cancelled.';speech.close();}else jobs.cancel();});
   handle('meeting-shutdown',()=>beginShutdown());
 }
 const ready=initialize();

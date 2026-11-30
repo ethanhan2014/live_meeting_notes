@@ -4,6 +4,28 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {AIJobs}=require('../lib/ai.cjs');
 const path=require('node:path');
+test('cancelling preparation during the final refresh stops the new session',async()=>{
+ const handlers=new Map();let release,refreshed,stops=0;
+ const waiting=new Promise(resolve=>{refreshed=resolve;});
+ const recording={active:false,start:async()=>{recording.active=true;recording.session={};},stop:async()=>{stops++;recording.active=false;recording.session.status='incomplete';}};
+ const context=vm.createContext({recording,speech:{close(){},stopCapture:async()=>{},startCapture:async()=>{}},settings:{},closing:false,changed(){},idle(){},ensureSpeech:async()=>{},refresh:()=>{refreshed();return new Promise(resolve=>{release=resolve;});},finishClose(){},state:()=>({}),handle:(name,action)=>handlers.set(name,action)});
+ const source=fs.readFileSync(require.resolve('../main.cjs'),'utf8');
+ vm.runInContext(source.slice(source.indexOf("  handle('meeting-devices'"),source.indexOf("  handle('meeting-capture-failed'"))+source.split('\n').find(line=>line.includes("handle('meeting-cancel'")),context);
+ const starting=handlers.get('meeting-start')({microphone:''});await waiting;
+ handlers.get('meeting-cancel')();release();await assert.rejects(starting,/cancelled/);
+ assert.equal(stops,1);assert.equal(recording.active,false);assert.equal(recording.session.status,'incomplete');
+});
+test('cancelling preparation closes the worker and prevents a session starting',async()=>{
+ const handlers=new Map();let rejectLoad,closes=0,starts=0;
+ const speech={start:()=>new Promise((_resolve,reject)=>{rejectLoad=reject;}),close(){closes++;rejectLoad(new Error('Speech model closed.'));},stopCapture:async()=>{}};
+ const context=vm.createContext({speech,jobs:{cancel(){throw new Error('Unexpected AI cancellation');}},recording:{active:false,start:async()=>{starts++;}},settings:{},closing:false,safeError:String,changed(){},idle(){},refresh:async()=>{},finishClose(){},state:()=>({}),handle:(name,action)=>handlers.set(name,action)});
+ const source=fs.readFileSync(require.resolve('../main.cjs'),'utf8');
+ vm.runInContext(source.slice(source.indexOf('async function ensureSpeech('),source.indexOf('async function openTranscript('))+source.slice(source.indexOf("  handle('meeting-devices'"),source.indexOf("  handle('meeting-capture-failed'"))+source.split('\n').find(line=>line.includes("handle('meeting-cancel'")),context);
+ const starting=handlers.get('meeting-start')({microphone:''});
+ const rejected=assert.rejects(starting,/cancelled/);
+ handlers.get('meeting-cancel')();await rejected;
+ assert.equal(closes,1);assert.equal(starts,0);assert.equal(context.busy,null);
+});
 
 test('a capture failure during initial persistence stops and marks the session incomplete',async()=>{
  for(const kind of ['device','worker']){

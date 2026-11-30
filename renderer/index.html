@@ -11,7 +11,7 @@
   <header>
     <div class="brand-mark" aria-hidden="true">≋</div>
     <div><h1>Live Meeting Notes</h1><p class="subtitle">Listen now. Leave with clarity.</p></div>
-    <div class="header-status"><span id="status-dot" class="dot"></span><span id="status" role="status">Ready · WhisperX loads on Start</span></div>
+    <div class="header-status"><span id="status-dot" class="dot"></span><span id="status" role="status">Ready · Nemotron loads on Start</span></div>
   </header>
   <main>
     <section class="controls" aria-label="Recording controls">
@@ -28,10 +28,8 @@
         <label>Microphone gain <input id="mic-gain" type="range" min="0" max="3" step="0.1" value="1"><output id="mic-gain-value">1.0×</output></label>
         <label>System audio gain <input id="system-gain" type="range" min="0" max="3" step="0.1" value="1"><output id="system-gain-value">1.0×</output></label>
         <label>Silence threshold <input id="noise-threshold" type="number" min="0.0005" max="0.05" step="0.0001" value="0.004"></label>
-        <label>Speech CPU thread limit <input id="threads" type="number" min="1" max="16" step="1" value="6"></label>
-        <label>WhisperX model <select id="speech-model"><option value="base.en">Base English</option><option value="small.en">Small English</option><option value="medium.en">Medium English</option><option value="large-v3">Large v3</option></select></label>
-        <label>Batch size <input id="batch-size" type="number" min="1" max="32" value="4"></label>
-        <label class="wide">Python interpreter (blank = project .venv or PATH)<input id="python-path" type="text" maxlength="4096" autocomplete="off" placeholder="Absolute path to Python with WhisperX installed"></label>
+        <label>Speech model <span>Nemotron Streaming English 0.6B (fixed)</span></label>
+        <label>Speech CPU thread limit <input id="threads" type="number" min="1" max="16" step="1" value="4"></label>
         <label>AI provider <select id="api-provider"><option value="proxy">Local proxy (OpenAI compatible)</option><option value="gemini">Gemini API</option></select></label>
         <label class="wide">AI API base URL <input id="api-base-url" type="url" maxlength="2048" autocomplete="off" placeholder="http://127.0.0.1:4000/v1"></label>
         <label class="wide">API key <input id="api-key" type="password" maxlength="4096" autocomplete="off" placeholder="Optional for proxy; required for Gemini"></label>
@@ -40,7 +38,7 @@
         <p class="muted wide">Uses HTTP APIs directly. No Codex or Claude CLI is needed. Saving persists the endpoint, key and models in the app's .env file for reuse. Leave the key blank to keep it when the endpoint is unchanged. Meeting text is sent to the configured API. Gemini supports Google Search grounding; proxy answers are marked unverified.</p>
         <label class="wide">TXT transcript folder (blank = default scripts folder)<span class="path-input"><input id="transcript-folder" type="text" maxlength="4096" autocomplete="off"><button id="pick-transcript-folder" type="button" class="small">Browse…</button></span></label>
         <div class="wide setting-actions"><button id="save-settings" type="submit">Save settings</button><button id="diagnostics" type="button">Test AI API connection</button><span id="settings-status" role="status"></span></div>
-        <p class="muted wide">Gain changes preview during an audio test. Save after stopping the test. Calibration measures quiet audio; repeat it when your devices change. WhisperX uses Silero VAD and word alignment. First Start downloads models; larger models need more memory and can increase live delay. AI diagnostics use a synthetic question and your configured online services.</p>
+        <p class="muted wide">Gain changes preview during an audio test. Save after stopping the test. Calibration measures quiet audio; repeat it when your devices change. Nemotron runs locally on the CPU; the bundled model loads on first Start, with four threads by default. AI diagnostics use a synthetic question and your configured online services.</p>
         <p id="diagnostic-result" class="wide" role="status"></p>
       </form>
     </details>

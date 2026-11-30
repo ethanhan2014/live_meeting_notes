@@ -13,7 +13,7 @@ function elapsed() {
 }
 function settingsValue(){
  return {micGain:Number($('mic-gain').value),systemGain:Number($('system-gain').value),noiseThreshold:Number($('noise-threshold').value),
-  threads:Number($('threads').value),speechModel:$('speech-model').value,batchSize:Number($('batch-size').value),pythonExecutable:$('python-path').value.trim(),transcriptFolder:$('transcript-folder').value.trim(),
+  threads:Number($('threads').value),transcriptFolder:$('transcript-folder').value.trim(),
   apiProvider:$('api-provider').value,apiBaseUrl:$('api-base-url').value.trim(),apiKey:$('api-key').value.trim(),summaryModel:$('summary-model').value.trim(),answerModel:$('answer-model').value.trim()};
 }
 function modelControls(){
@@ -77,12 +77,12 @@ function renderNotes(session,state) {
 }
 function render(state) {
   current=state;const session=state.session,locked=!!state.busy||state.active||state.closing||state.testing||starting||stopping;
-  const labels={notes:'AI is generating notes…',research:'AI is researching…',finishing:'Finishing transcription…',recovering:'Recovering saved audio…',diagnostics:'Testing AI connections…',opening:'Opening session…',saving:'Saving changes…',preparing:'Preparing recording…'};
-  $('status').textContent=state.closing?'Finishing before closing…':labels[state.busy]|| (state.active?(state.paused?'Paused':'Recording'):state.testing?'Testing audio':state.ready?'Ready':state.error?'Setup needs attention':'Ready · WhisperX loads on Start');
+  const labels={notes:'AI is generating notes…',research:'AI is researching…',finishing:'Finishing transcription…',recovering:'Recovering saved audio…',diagnostics:'Testing AI connections…',opening:'Opening session…',saving:'Saving changes…',preparing:state.speechProgress||'Preparing recording…'};
+  $('status').textContent=state.closing?'Finishing before closing…':labels[state.busy]|| (state.active?(state.paused?'Paused':'Recording'):state.testing?'Testing audio':state.ready?'Ready':state.error?'Setup needs attention':'Ready · Nemotron loads on Start');
   $('status-dot').classList.toggle('recording',state.active&&!state.paused);
   $('start').disabled=locked; $('stop').disabled=!state.active||stopping||starting;
   $('microphone').disabled=locked;
-  $('cancel').hidden=!['notes','research','diagnostics'].includes(state.busy);
+  $('cancel').hidden=!['notes','research','diagnostics','preparing'].includes(state.busy);$('cancel').textContent=state.busy==='preparing'?'Cancel preparation':'Cancel AI job';
   $('mute').disabled=!state.active||stopping; $('pause').disabled=!state.active||stopping;
   $('mute').textContent=muted?'Unmute mic':'Mute mic';$('mute').setAttribute('aria-pressed',String(muted));
   $('pause').textContent=state.paused?'Resume':'Pause';$('pause').setAttribute('aria-pressed',String(state.paused));
@@ -97,7 +97,7 @@ function render(state) {
   $('open-session').disabled=locked||!$('history').value;$('history').disabled=locked;
   $('recover').hidden=!state.recovery.count;$('recover').disabled=locked;
   $('recovery-info').textContent=state.recovery.legacyCount?`${state.recovery.legacyCount} audio file(s) lack usable timing metadata and are preserved.`:state.recovery.count?`${state.recovery.count} pending audio record(s)` : '';
-  for(const id of ['save-settings','diagnostics','threads','speech-model','batch-size','python-path','noise-threshold'])$(id).disabled=locked;
+  for(const id of ['save-settings','diagnostics','threads','noise-threshold'])$(id).disabled=locked;
   for(const id of ['mic-gain','system-gain'])$(id).disabled=state.active||!!state.busy||state.closing||!!calibration;
   for(const id of ['api-provider','api-base-url','api-key','summary-model','answer-model','transcript-folder','pick-transcript-folder','import-transcript','rescan','transcript-file'])$(id).disabled=locked;
   $('load-transcript').disabled=locked||!$('transcript-file').value;
@@ -105,7 +105,7 @@ function render(state) {
   if(settingsKey!==shownSettings){
     const value=state.settings;shownSettings=settingsKey;
     $('mic-gain').value=value.micGain;$('system-gain').value=value.systemGain;$('noise-threshold').value=value.noiseThreshold;
-    $('threads').value=value.threads;$('speech-model').value=value.speechModel;$('batch-size').value=value.batchSize;$('python-path').value=value.pythonExecutable;$('transcript-folder').value=value.transcriptFolder||'';
+    $('threads').value=value.threads;$('transcript-folder').value=value.transcriptFolder||'';
     $('api-provider').value=value.apiProvider;$('api-base-url').value=value.apiBaseUrl;$('api-key').value='';modelControls();for(const prefix of ['summary','answer'])$(prefix+'-model').value=value[prefix+'Model'];gains();
   }
   $('transcript-folder').placeholder=state.scriptsDirectory||'';$('api-key').placeholder=state.hasApiKey?'Saved in .env; leave blank to keep':'Optional for proxy; required for Gemini';

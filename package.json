@@ -1,14 +1,13 @@
 {
   "name": "live-meeting-notes",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
-  "description": "Tauri desktop meeting transcription with local WhisperX and AI notes",
+  "description": "Tauri desktop meeting transcription with native sherpa-onnx Nemotron and AI notes",
   "scripts": {
     "start": "tauri dev",
     "dev:web": "vite",
     "build:web": "vite build",
-    "test": "node --test",
-    "test:python": "python3 -m unittest discover -s test -p 'test_*.py'",
+    "test": "node --test test/*.test.cjs",
     "prepare:resources": "node scripts/prepare-resources.cjs",
     "build": "tauri build",
     "build:win": "tauri build",
