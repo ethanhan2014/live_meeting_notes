@@ -78,7 +78,7 @@ async function downloadArchive(filename){
   handle=await fs.open(partial,'wx');created=true;
   const response=await fetch(ARCHIVE_URL,{signal:AbortSignal.timeout(30*60*1000)});
   if(!response.ok||!response.body)throw new Error('Could not download Nemotron archive: HTTP '+response.status);
-  await pipeline(Readable.fromWeb(response.body),handle.createWriteStream({autoClose:false}));
+  await pipeline(Readable.fromWeb(response.body),handle.createWriteStream({autoClose:true}));
   await handle.close();handle=undefined;
   await verifyArchive(partial);
   await fs.rename(partial,filename);

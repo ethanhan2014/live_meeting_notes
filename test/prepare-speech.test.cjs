@@ -3,7 +3,19 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const os=require('node:os');
 const path=require('node:path');
+const {Readable}=require('node:stream');
+const {pipeline}=require('node:stream/promises');
+const vm=require('node:vm');
 const {verifyArchive,verifyPreparedPayload,archiveMembers,MODEL_SHA256,MODEL_FILES}=require('../scripts/prepare-speech.cjs');
+test('model download closes its stream before checking the archive hash',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'meeting-download-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const filename=path.join(root,'model.tar.bz2');let checked=false,handle,output,timer;
+ const source=await fs.readFile(path.join(__dirname,'..','scripts','prepare-speech.cjs'),'utf8');
+ const context=vm.createContext({fs:{...fs,open:async(...args)=>{handle=await fs.open(...args);const create=handle.createWriteStream.bind(handle);handle.createWriteStream=options=>{output=create(options);return output;};return handle;}},path,Readable,pipeline,AbortSignal,ARCHIVE_URL:'unused',fetch:async()=>({ok:true,body:Readable.toWeb(Readable.from([Buffer.from('model bytes')]))}),verifyArchive:async file=>{assert.equal(await fs.readFile(file,'utf8'),'model bytes');checked=true;}});
+ vm.runInContext(source.slice(source.indexOf('async function downloadArchive('),source.indexOf('async function extractModel(')),context);
+ try{await Promise.race([context.downloadArchive(filename),new Promise((_resolve,reject)=>{timer=setTimeout(()=>reject(new Error('Download file close stalled')),1000);})]);assert.equal(checked,true);assert.equal(await fs.readFile(filename,'utf8'),'model bytes');}
+ finally{clearTimeout(timer);output?.destroy();await handle?.close().catch(()=>{});}
+});
 
 test('speech payload requires the pinned model archive, native worker, and four model files',async t=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'meeting-speech-package-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
