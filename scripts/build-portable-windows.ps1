@@ -1,7 +1,6 @@
 param(
     [Parameter(Mandatory = $true)][string]$PayloadDirectory,
-    [Parameter(Mandatory = $true)][string]$Output,
-    [switch]$IncludePrivateDefaults
+    [Parameter(Mandatory = $true)][string]$Output
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -11,22 +10,25 @@ $outputPath = [IO.Path]::GetFullPath($Output)
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('meeting-portable-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $temporary | Out-Null
 try {
-    foreach ($name in @('live-meeting-notes.exe', 'runtime/node.exe', 'runtime/main.cjs', 'python/python.exe', 'python/python312._pth', 'ffmpeg/bin/avcodec-61.dll', 'models/wav2vec2_fairseq_base_ls960_asr_ls960.pth', 'torch/hub/trusted_list')) {
-        if (!(Test-Path (Join-Path $payload $name))) { throw "Missing portable runtime file: $name" }
-    }
+    $required = @(
+        'live-meeting-notes.exe', 'runtime/node.exe', 'runtime/main.cjs',
+        'runtime/native/meeting-speech-worker.exe',
+        'models/nemotron-speech-streaming-en-0.6b/encoder.int8.onnx',
+        'models/nemotron-speech-streaming-en-0.6b/decoder.int8.onnx',
+        'models/nemotron-speech-streaming-en-0.6b/joiner.int8.onnx',
+        'models/nemotron-speech-streaming-en-0.6b/tokens.txt', 'webview2/msedgewebview2.exe'
+    )
+    foreach ($name in $required) { if (!(Test-Path (Join-Path $payload $name))) { throw "Missing portable runtime file: $name" } }
+    $worker = [IO.File]::ReadAllBytes((Join-Path $payload 'runtime/native/meeting-speech-worker.exe'))
+    if ($worker.Length -lt 2 -or $worker[0] -ne 0x4d -or $worker[1] -ne 0x5a) { throw 'Portable native speech worker is not a Windows executable.' }
     $archive = Join-Path $temporary 'payload.zip'
     $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($file in Get-ChildItem $payload -File -Recurse -Force) {
             $name = $file.FullName.Substring($payload.Length + 1).Replace('\', '/')
-            if ($name -match '(^|/)(\.env(\..*)?|settings\.json|credentials[^/]*\.json|auth[^/]*\.json)$') {
-                if (!$IncludePrivateDefaults -or $name -ne 'runtime/.env') { continue }
-            }
-            if ($name -match '(^|/)(__pycache__|\.locks)/') { continue }
-            # WhisperX does not compile C++ extensions; omit PyTorch's developer files.
-            if ($name -match '^python/Lib/site-packages/torch/(include/|lib/[^/]+\.lib$)') { continue }
-            # Snapshot symlinks are copied as ordinary files, so cached blobs would duplicate weights.
-            if ($name -match '^models/[^/]+/blobs/') { continue }
+            if ($name -match '(^|/)([.]env([.].*)?|settings[.]json|credentials[^/]*[.]json|auth[^/]*[.]json)$') { continue }
+            if ($name -match '(^|/)(python|ffmpeg|torch)(/|$)') { throw "Obsolete speech runtime file in payload: $name" }
+            if ($name -match '(^|/)(__pycache__|[.]locks)/') { continue }
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, $name, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
         }
     } finally { $zip.Dispose() }

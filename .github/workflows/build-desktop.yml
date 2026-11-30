@@ -7,8 +7,8 @@ jobs:
   windows:
     uses: ./.github/workflows/release-windows.yml
     permissions:
-      contents: write
+      contents: read
   macos:
     uses: ./.github/workflows/release-macos.yml
     permissions:
-      contents: write
+      contents: read

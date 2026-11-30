@@ -1,7 +1,4 @@
-param(
-    [Parameter(Mandatory = $true)][string]$Executable,
-    [switch]$AllowPrivateDefaults
-)
+param([Parameter(Mandatory = $true)][string]$Executable)
 $ErrorActionPreference = 'Stop'
 $executablePath = (Resolve-Path $Executable).Path
 $start = New-Object Diagnostics.ProcessStartInfo
@@ -17,22 +14,23 @@ if (!$app.WaitForExit(600000)) { $app.Kill(); throw 'Portable extraction timed o
 if ($app.ExitCode -ne 0) { throw ('Portable extraction failed: ' + $errors.Result) }
 $directory = $output.Result.Trim()
 if (!$directory -or !(Test-Path (Join-Path $directory '.complete'))) { throw 'Portable cache marker is missing.' }
-if (!$AllowPrivateDefaults -and (Test-Path (Join-Path $directory 'runtime/.env'))) { throw 'Public portable contains private API defaults.' }
-$env:MEETING_PYTHON = Join-Path $directory 'python/python.exe'
-$env:MEETING_MODEL_CACHE = Join-Path $directory 'models'
-$env:TORCH_HOME = Join-Path $directory 'torch'
-$env:HF_HUB_OFFLINE = '1'
-$env:PATH = (Join-Path $directory 'ffmpeg/bin') + ';' + $env:PATH
+$private = Get-ChildItem $directory -File -Recurse -Force | Where-Object { $_.Name -match '^[.]env([.]|$)' }
+if ($private) { throw 'Public portable contains private API defaults.' }
+$model = Join-Path $directory 'models/nemotron-speech-streaming-en-0.6b'
+foreach ($file in @('encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt')) {
+    if (!(Test-Path (Join-Path $model $file))) { throw "Portable model file is missing: $file" }
+}
+$env:MEETING_SPEECH_WORKER = Join-Path $directory 'runtime/native/meeting-speech-worker.exe'
+$env:MEETING_MODEL_CACHE = $model
+$env:MEETING_RUNTIME_DIR = Join-Path $directory 'runtime'
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('meeting-portable-verify-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $temporary | Out-Null
 $env:MEETING_DATA_DIR = Join-Path $temporary 'profile'
 try {
-    Invoke-WebRequest https://raw.githubusercontent.com/ggml-org/whisper.cpp/master/samples/jfk.wav -OutFile (Join-Path $temporary 'jfk-full.wav') -UseBasicParsing
     $sample = Join-Path $temporary 'jfk.wav'
-    & $env:MEETING_PYTHON (Join-Path $PSScriptRoot 'verify-portable-runtime.py') (Join-Path $temporary 'jfk-full.wav') $sample
-    if ($LASTEXITCODE -ne 0) { throw 'Packaged Python runtime failed.' }
+    Invoke-WebRequest https://raw.githubusercontent.com/ggml-org/whisper.cpp/master/samples/jfk.wav -OutFile $sample -UseBasicParsing
     & (Join-Path $directory 'runtime/node.exe') (Join-Path $PSScriptRoot 'native-smoke.cjs') $sample
-    if ($LASTEXITCODE -ne 0) { throw 'Packaged offline CPU speech failed.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged native speech failed.' }
     $guiStart = New-Object Diagnostics.ProcessStartInfo
     $guiStart.FileName = $executablePath
     $guiStart.UseShellExecute = $false
@@ -58,5 +56,5 @@ try {
         if (!$launcher.WaitForExit(15000)) { $launcher.Kill(); $launcher.WaitForExit() }
         if ($guiErrors.Result) { Write-Output ('[portable-check] ' + $guiErrors.Result) }
     }
-    Write-Output ('Portable extraction and offline speech passed: ' + $directory)
+    Write-Output ('Portable extraction and native speech passed: ' + $directory)
 } finally { Remove-Item $temporary -Recurse -Force }

@@ -112,11 +112,8 @@ static class PortableLauncher
             }
             var start = new ProcessStartInfo(Path.Combine(directory, "live-meeting-notes.exe"));
             start.WorkingDirectory = directory; start.UseShellExecute = false;
-            start.EnvironmentVariables["MEETING_PYTHON"] = Path.Combine(directory, "python", "python.exe");
-            start.EnvironmentVariables["MEETING_MODEL_CACHE"] = Path.Combine(directory, "models");
-            start.EnvironmentVariables["TORCH_HOME"] = Path.Combine(directory, "torch");
-            start.EnvironmentVariables["PATH"] = Path.Combine(directory, "ffmpeg", "bin") + ";" +
-                Path.Combine(directory, "python") + ";" + Environment.GetEnvironmentVariable("PATH");
+            start.EnvironmentVariables["MEETING_SPEECH_WORKER"] = Path.Combine(directory, "runtime", "native", "meeting-speech-worker.exe");
+            start.EnvironmentVariables["MEETING_MODEL_CACHE"] = Path.Combine(directory, "models", "nemotron-speech-streaming-en-0.6b");
             if (Directory.Exists(Path.Combine(directory, "webview2")))
                 start.EnvironmentVariables["WEBVIEW2_BROWSER_EXECUTABLE_FOLDER"] = Path.Combine(directory, "webview2");
             using (var app = Process.Start(start)) { app.WaitForExit(); return app.ExitCode; }

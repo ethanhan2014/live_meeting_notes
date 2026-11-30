@@ -3,9 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: Existing Windows artifact run
+        description: Existing Windows build artifact run
         required: true
-        default: '46072409293'
         type: string
 permissions:
   contents: read
@@ -20,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: windows-x64-release
+          name: windows-x64-build
           path: artifact
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}

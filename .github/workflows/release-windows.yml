@@ -1,7 +1,7 @@
-name: Release Windows
+name: Build and verify Windows app
 on:
   push:
-    tags: ['v*']
+  pull_request:
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,22 +18,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: native -> target
           cache-on-failure: true
       - run: npm ci
+      - run: cargo test --manifest-path native/Cargo.toml
       - run: npm test
-      - run: python -m unittest discover -s test -p 'test_*.py'
       - run: ./scripts/test-portable-windows.ps1
-      - run: npm run build -- --bundles nsis
+      - name: Build Tauri installer with native worker and model
+        run: npm run build -- --bundles nsis
       - name: Prepare and verify the standalone CPU runtime
         run: ./scripts/prepare-portable-windows.ps1 -AppDirectory src-tauri/target/release -OutputDirectory resources/portable
-      - name: Build public Windows download
+      - name: Build and verify public Windows portable download
         shell: pwsh
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
@@ -43,29 +41,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-x64-release
+          name: windows-x64-build
           compression-level: 0
           path: dist/releases/*
           if-no-files-found: error
-  publish:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: windows
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-x64-release
-          path: release
-      - name: Publish Windows release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --verify-tag --title "Live Meeting Notes $RELEASE_TAG" --notes-file docs/release-notes.md || gh release view "$RELEASE_TAG"
-          gh release upload "$RELEASE_TAG" release/* --clobber
