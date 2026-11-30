@@ -4,11 +4,16 @@
 
 Implementation checks on 2026-11-30:
 
-- 104 Node tests and nine Rust worker tests passed. Coverage includes settings migration, worker IPC/cancel/timeout/retry, recoverable session saving, bounded WAV parsing, BPE word reconstruction, sinc anti-alias filtering, mute/pause/gain validation and final capture-buffer flushing.
+- 105 Node tests and nine Rust worker tests passed locally. Coverage includes settings migration, worker IPC/cancel/timeout/retry, recoverable session saving, bounded WAV parsing, BPE word reconstruction, sinc anti-alias filtering, mute/pause/gain validation and final capture-buffer flushing. The model-download file-stream regression covers archive finalization without a stalled file handle.
 - The Vite frontend built and Windows-target Tauri compilation checks passed. Native worker Windows-target type checks passed separately.
 - The official 560 ms INT8 Nemotron archive matched SHA256 `78e2b79fcf7271553a74402a76b771b09ea40117a39566a79f52235b23db6358`. Extracted encoder/decoder/joiner/tokens use about 632 MB.
 - A native CPU check loaded the model in 2.27 seconds with a warm filesystem cache and recognized a 5.5-second public speech sample in 1.9 seconds with word timing. A separate six-second Node/worker integration check took 3.37 seconds. These are short file checks, not sustained meeting benchmarks.
-- Windows portable artifact generation, native capture/UI and macOS CI checks are recorded below when completed.
+- Windows x64 [CI run 46357223988](https://github.com/ethanhan2014/live_meeting_notes/actions/runs/46357223988) and macOS Apple Silicon [CI run 46357224077](https://github.com/ethanhan2014/live_meeting_notes/actions/runs/46357224077) completed successfully for commit `667e52aefa4135e8dae6827ed290498b9e00a713`. Windows passed 104 Node tests with one platform-specific skip; macOS passed all 105. Both passed all nine native Rust tests.
+- Windows CI built the self-contained portable EXE, extracted and verified its resources, recognized the six-second public speech sample in 2,993 ms with word timing, and rendered live backend state through the packaged Tauri GUI. macOS built and verified the ARM64 DMG/ZIP and recognized the same sample in 3,783 ms with word timing. These are short file checks, not physical audio capture or sustained meeting benchmarks.
+- Delivered `Live-Meeting-Notes-0.5.0-windows-x64-portable.exe` and its `.sha256` file to `C:/Users/I849851/Downloads/`, preserving earlier downloads. Size: 949,009,408 bytes (about 906 MiB). The downloaded source artifact matched SHA256 `1b845b6ad99655a5d7268ae1ce9adafaa7038daa88bb8f212bb180ae5d5c2864` before delivery. No tag or release was published.
+- Local first-launch extraction and checksum reading of the Downloads copy were denied by Microsoft Defender Exploit Guard. Event 1121 identified managed rule `01443614-CD74-433A-B99E-2ECDC07BFC25` and this exact EXE path at 2026-11-30 05:26:13 UTC (launch) and 05:29:37 UTC (hash read). Windows security policy was not changed. Local capture/start/stop verification could not run; the file needs authorization under the managed policy before those checks can proceed.
+
+Physical Windows/macOS capture, long meetings, headset/Bluetooth operation, device hot-plug, suspend and customer-accent accuracy remain unverified. Windows binaries are unsigned; Mac bundles use ad-hoc signing and are not notarized. The model is bundled, but captions retain the six-second durable journal cadence; 560 ms describes the model export, not end-to-end UI latency.
 
 ## Recording preparation (2026-11-29)
 
