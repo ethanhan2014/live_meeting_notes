@@ -35,10 +35,23 @@ impl Backend {
             runtime.join(if cfg!(windows) { "node.exe" } else { "node" })
         };
         let mut command = Command::new(node);
+        let speech_name = if cfg!(windows) { "meeting-speech-worker.exe" } else { "meeting-speech-worker" };
+        let speech = if cfg!(debug_assertions) {
+            project.join("native/target/release").join(speech_name)
+        } else {
+            runtime.join("native").join(speech_name)
+        };
+        let models = if cfg!(debug_assertions) {
+            project.join("resources/models/nemotron-speech-streaming-en-0.6b")
+        } else {
+            app.path().resource_dir()?.join("models/nemotron-speech-streaming-en-0.6b")
+        };
         command
             // Node rejects Windows verbatim paths; resolve the entry relative to its working directory.
             .arg("main.cjs")
             .current_dir(&runtime)
+            .env("MEETING_SPEECH_WORKER", speech)
+            .env("MEETING_MODEL_CACHE", models)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());

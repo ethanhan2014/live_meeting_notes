@@ -1,5 +1,23 @@
 # Verification record
 
+## Native sherpa-onnx / Nemotron rebuild (0.5.0)
+
+Implementation checks on 2026-11-30:
+
+- 104 Node tests and nine Rust worker tests passed. Coverage includes settings migration, worker IPC/cancel/timeout/retry, recoverable session saving, bounded WAV parsing, BPE word reconstruction, sinc anti-alias filtering, mute/pause/gain validation and final capture-buffer flushing.
+- The Vite frontend built and Windows-target Tauri compilation checks passed. Native worker Windows-target type checks passed separately.
+- The official 560 ms INT8 Nemotron archive matched SHA256 `78e2b79fcf7271553a74402a76b771b09ea40117a39566a79f52235b23db6358`. Extracted encoder/decoder/joiner/tokens use about 632 MB.
+- A native CPU check loaded the model in 2.27 seconds with a warm filesystem cache and recognized a 5.5-second public speech sample in 1.9 seconds with word timing. A separate six-second Node/worker integration check took 3.37 seconds. These are short file checks, not sustained meeting benchmarks.
+- Windows portable artifact generation, native capture/UI and macOS CI checks are recorded below when completed.
+
+## Recording preparation (2026-11-29)
+
+- The existing Windows standalone loaded its default models in 43–70 seconds on the local machine. Both offline and online cache lookup completed; microphone/loopback capture opened in about one second afterward. These were short capture checks, not meeting benchmarks.
+- Preparation now displays speech-library, model, alignment, and audio-device stages and supports cancellation. Worker deadlines report a timeout instead of hiding it behind a closed-model error.
+- 97 Node tests and six Python tests passed, including progress, preparation cancellation during loading and final persistence, and timeout/retry regressions. The frontend and Windows executable built successfully.
+- The rebuilt Windows GUI displayed the loading stage and cancelled/retried twice with an isolated profile and no saved meeting data. Windows initially blocked the test executable under its enterprise ASR policy; the same file passed after Windows recorded user approval.
+- Sustained recording and live AI summaries were not repeated for this change.
+
 ## Tauri / WhisperX rebuild (0.4.0)
 
 Checked on 2026-11-27 in Linux/WSL. This section supersedes the Electron runtime/engine checks below for the current source.

@@ -1,118 +1,99 @@
 # Live Meeting Notes
 
-A Tauri 2 desktop app that transcribes live meetings locally with [WhisperX](https://github.com/m-bain/whisperX), then generates AI summaries, action items, and open questions after Stop. Windows and Apple Silicon macOS builds are available; macOS uses BlackHole audio routing.
+A Tauri 2 desktop app for local meeting transcription with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [Nemotron Speech Streaming English 0.6B](https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b), followed by AI summaries, action items and open questions after Stop.
 
-The existing interface, session history, corrections, action checkboxes, sourced question research, TXT imports, and TXT/Markdown exports are retained. Tauri owns windows/dialogs; a bundled Node backend retains the tested meeting and AI logic. A persistent Python worker handles native capture and WhisperX recognition/alignment. Earlier GitHub release downloads are still Electron builds.
+Tauri hosts the interface and native dialogs. A bundled Node backend retains session history, corrections, action checkboxes, question research and automatic TXT/Markdown files. A native Rust worker captures microphone/system audio and runs the CPU INT8 model. The shipped app does not require Python, PyTorch or FFmpeg.
 
 ## Run from source
 
-Install Node.js 22.12 or later, stable Rust, Python 3.10–3.13 (3.12 recommended), and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Windows needs Microsoft C++ Build Tools and WebView2; macOS needs Xcode Command Line Tools. Linux needs GTK 3, WebKitGTK 4.1, DBus development libraries, and PulseAudio/PipeWire.
-
-Windows PowerShell:
-
-```powershell
-npm ci
-py -3.12 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r python/requirements.txt
-npm start
-```
-
-macOS/Linux:
+Install Node.js 22.12 or later, stable Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Windows needs Microsoft C++ Build Tools and WebView2; macOS needs Xcode Command Line Tools. Linux development additionally needs ALSA, GTK 3, WebKitGTK 4.1 and DBus development libraries.
 
 ```bash
 npm ci
-python3 -m venv .venv
-.venv/bin/python -m pip install -r python/requirements.txt
 npm start
 ```
 
-The requirements install CPU-only PyTorch on Windows/Linux. WhisperX always uses CPU with int8 inference; no CUDA runtime is needed. Choose the model, batch size, and thread limit in Settings. If TorchCodec reports FFmpeg loading errors, follow [TorchCodec's FFmpeg installation instructions](https://github.com/pytorch/torchcodec#installing-torchcodec), including shared DLLs on Windows.
+Resource preparation builds the native speech worker and verifies/downloads the selected model. The official 560 ms INT8 archive is about 464 MB, and extracted model files use about 632 MB. These are build-time downloads; packaged apps carry the model and recognize speech offline.
 
-The worker uses the project's `.venv`, or an absolute **Python interpreter** path in Settings, or `MEETING_PYTHON`. That interpreter must have the requirements installed. First Start downloads speech/alignment/VAD weights and may take several minutes. Models require substantial disk space; recognition runs locally after caching.
+The fixed speech model is `nemotron-speech-streaming-en-0.6b`. Start with four CPU threads and adjust the existing thread setting after checking queue/inference metrics. Old Whisper model, batch and Python preferences migrate while retaining audio gains, API settings and transcript folders.
 
 ## Record a meeting
 
-1. Select a physical microphone and use **Test audio** to check MIC and SYS. Configure routing below first.
-2. Save your AI agent/model choices. Gain preview and three-second silence calibration work during an audio test.
-3. Click **Start meeting**. Capture must open before a session is created. The main window minimizes and the transcript panel appears at the current monitor's right edge.
-4. Click **Stop**. Capture delivers its final frame, recognition drains, the transcript saves, the full window returns, and AI notes generate. **Expand** restores the full window while recording continues.
-5. Correct text, check actions, research questions, reopen history, or export TXT/Markdown.
+1. Select a physical microphone and use **Test audio** to check MIC and SYS. Configure system-audio routing below first.
+2. Save your AI API/model choices. Gain preview and three-second silence calibration work during an audio test.
+3. Click **Start meeting**. Model preparation reports its stage and supports cancellation. Audio devices must open before a session is created. The main window minimizes and a transcript panel opens.
+4. Click **Stop**. Capture delivers its final samples, recognition drains, the transcript saves, the full window returns and AI notes generate. **Expand** restores the full window while recording continues.
+5. Correct text, check actions, research questions, reopen history or export TXT/Markdown.
 
-WhisperX processes batches. The app feeds chunks of up to six seconds with overlap; live updates appear after recognition finishes. Word alignment supports overlap trimming. The footer reports inference time, queue size, real-time factor, and latency. If the queue grows, choose a smaller model or adjust the CPU thread limit.
+The existing audio journal writes chunks of up to six seconds with overlap. The native online recognizer consumes each saved WAV in 100 ms increments and flushes its tail; live saved text appears after each chunk completes. Token timing supports overlap trimming. The footer reports inference time, queue size, real-time factor and latency.
 
-Captures all system sound. Teams mute does not mute this app; use **Mute mic** here. **Pause** silences both inputs while retaining elapsed time. Headphones reduce duplicate speaker audio entering the mic. Stop before changing devices. Diarization, live AI summaries, video import, and Teams-only capture are not implemented.
+Capture includes all system sound. Teams mute does not mute this app; use **Mute mic** here. **Pause** silences both inputs while retaining elapsed time. Headphones reduce duplicate speaker audio entering the mic. Stop before changing devices.
 
 ## Audio routing
 
-**Windows:** SoundCard uses WASAPI loopback for the default output plus the selected microphone. Enable microphone access for desktop apps in Windows Privacy settings. A usable output device must be present.
+**Windows:** Native WASAPI loopback captures the default output along with the selected microphone. Enable microphone access for desktop apps in Windows Privacy settings. Silent system output must not block startup.
 
-**macOS:** Install [BlackHole 2ch](https://github.com/ExistentialAudio/BlackHole). In Audio MIDI Setup create a Multi-Output Device containing BlackHole and your headphones/speakers. Use the physical output as clock source, enable BlackHole drift correction, and select the Multi-Output Device as system output. Select a physical microphone in this app. The worker reads BlackHole separately. Allow microphone access for the app/Python process in System Settings → Privacy & Security; source launches can attribute access to Terminal. Without BlackHole, capture fails before creating a meeting. Native ScreenCaptureKit capture is not implemented.
+**macOS:** Install [BlackHole 2ch](https://github.com/ExistentialAudio/BlackHole). In Audio MIDI Setup, create a Multi-Output Device with BlackHole and your headphones/speakers. Use the physical output as clock source, enable BlackHole drift correction and select the Multi-Output Device as system output. Select a physical microphone in the app. Allow microphone access in System Settings → Privacy & Security; source launches may attribute access to Terminal.
 
-**Linux:** Uses the default PulseAudio output monitor and microphone. PipeWire needs its PulseAudio compatibility server; ALSA-only capture is unsupported.
+Linux is supported for development and native file-recognition checks; a usable system-audio monitor/loopback device is required for capture.
 
 ## AI API configuration
 
-Open **Audio, AI API and transcript settings** and choose **Local proxy (OpenAI compatible)** or **Gemini API**. Configure the base URL, API key, summary model, and optional answer model. Use a proxy base such as http://127.0.0.1:4000/v1; the app calls /chat/completions. Gemini uses https://generativelanguage.googleapis.com/v1beta, a Gemini API key, and a supported model such as gemini-2.5-flash. A blank answer model uses the summary model. No AI CLI is called or required.
+Choose **Local proxy (OpenAI compatible)** or **Gemini API** in Settings. Configure the base URL, API key, summary model and optional answer model. A proxy base such as `http://127.0.0.1:4000/v1` uses `/chat/completions`. Gemini uses `https://generativelanguage.googleapis.com/v1beta`, a Gemini API key and a supported model. A blank answer model uses the summary model.
 
-Saving writes AI_PROVIDER, AI_BASE_URL, AI_API_KEY, AI_SUMMARY_MODEL, and AI_ANSWER_MODEL to .env in the app's local data directory. The file loads on startup for reuse and can be edited directly while the app is closed. See .env.example for the format. The key is stored in that file as requested, with user-only file permissions on Unix, and is omitted from UI state, meeting documents, and error messages. Leave the key input blank to keep the saved key when the provider and URL are unchanged.
+AI settings persist in `.env` in the app-data directory. The key is omitted from UI state, meeting documents and error messages. Leave the key input blank to keep it when the provider and URL are unchanged. Use **Test AI API connection** before generating notes. Public packages contain no API key.
 
-Use **Test AI API connection** before generating notes. Summary JSON is validated against the transcript: owners, dates, and evidence must come from cited passages. Gemini question research uses Google Search grounding and accepts only returned grounding URLs. Proxy-generated answers include their text but are marked unverified because generic chat-completion proxies do not provide independently verified search citations. API jobs can be cancelled and have a ten-minute timeout.
+Summary JSON is validated against the transcript. Owners, dates and evidence must come from cited passages. Gemini research uses Google Search grounding; generic proxy answers retain their existing unverified-source status. AI jobs can be cancelled and have a ten-minute timeout.
 
 ## Storage and privacy
 
-Session JSON remains compatible with the previous app. Windows uses `%APPDATA%\Live Meeting Notes`; macOS uses `~/Library/Application Support/Live Meeting Notes`; Linux uses `~/.local/share/Live Meeting Notes`. The default automatic Markdown/TXT folder is `scripts` inside that directory; existing custom folders are retained. Models cache in `whisperx/models`. Old VAD and CPU/CUDA preferences migrate; WhisperX uses CPU/int8 only.
+Session JSON and app-data directories remain compatible: `%APPDATA%/Live Meeting Notes` on Windows, `~/Library/Application Support/Live Meeting Notes` on macOS and `~/.local/share/Live Meeting Notes` on Linux. Automatic TXT/Markdown files use the existing `scripts` folder or your configured transcript folder.
 
-Each meeting automatically writes a complete Markdown file containing the transcript, summary, to-do list, questions, answers, sources, and completion flags. It updates after edits, checked tasks, and researched answers. TXT exports remain available for compatible imports. Unchanged automatic TXT files reopen their saved notes, actions, and answers. External edits import as new sessions; automatic saving preserves changed content in separate edited copies. Transcript corrections invalidate notes/answers. Regeneration asks before replacing reviewed data and publishes replacements only after successful persistence.
+Each meeting saves its transcript, summary, tasks, questions, answers, sources and completion flags. Corrections, action checks and researched answers update those files. Externally edited TXT files are preserved, and transcript corrections invalidate derived notes/answers. Regeneration confirms before replacing reviewed results.
 
-Audio is deleted only after successful transcript/session saving. Pending WAV/timing journals survive interruption for recovery. TXT save errors leave session JSON durable, and TXT is rebuilt on startup. Set `MEETING_DATA_DIR` to a temporary directory for isolated checks.
+Audio is removed only after successful transcript/session saving. Pending WAV/timing journals survive interruption for recovery with the new native engine. Set `MEETING_DATA_DIR` to a temporary directory for isolated checks.
 
-Speech is local. AI summaries send transcript context to the chosen provider; research sends the question and supporting passages to the provider/search service. The backend uses private stdio rather than an HTTP speech server.
+Speech stays local. AI summaries send transcript context to the selected provider; research sends the question and supporting passages. Native workers communicate over private stdio.
 
 ## Build and verify
 
 ```bash
 npm test
-python3 -m unittest discover -s test -p 'test_*.py'
+cargo test --manifest-path native/Cargo.toml
 npm run build:web
 npm run prepare:resources
-cargo check --manifest-path src-tauri/Cargo.toml
 npm run build
 ```
 
-Build on the matching OS/architecture. Installer artifacts appear under `src-tauri/target/release/bundle`. `prepare:resources` bundles the host Node runtime, backend, and worker sources. Installers and Mac apps require a separate Python/WhisperX environment. The Windows portable executable includes the full CPU environment and default English models. Configure platform signing for trusted distribution.
-
-The desktop workflow builds Windows/macOS and runs Node/Python checks. Hardware capture and live AI provider behavior needs native verification. Historical Electron benchmarks describe the previous engine only. For real speech checks, supply a short mono 16-kHz English WAV:
+Build on the matching OS/architecture. Tauri bundles Node, the native worker and the model. For a real recognition check, supply a short mono 16-kHz PCM WAV:
 
 ```bash
 node scripts/native-smoke.cjs /absolute/path/short-english.wav
-node scripts/benchmark.cjs --wav /absolute/path/short-english.wav --model base.en --runs 3
 ```
 
-See [design](docs/tauri-whisperx.md) and [verification](docs/verification.md).
+The Windows and macOS workflows run Node/native checks and real CPU speech recognition. See the [design](docs/tauri-sherpa.md) and [verification record](docs/verification.md).
 
-## Windows portable releases
+## Windows portable executable
 
-Download the Windows x64 **portable.exe** from GitHub Releases and double-click it. There is no installer, administrator requirement, or separate Python/Node/WebView2 setup. The executable bundles CPU WhisperX, FFmpeg, WebView2, base.en, English alignment, and Silero VAD. First launch extracts approximately 5 GB of runtime files to %LOCALAPPDATA%\Live Meeting Notes\portable; subsequent launches reuse that cache. Settings and meeting files retain their existing app-data paths. Additional speech models download when selected.
+Double-click the portable EXE. It carries the native speech worker, Nemotron model, Node and fixed WebView2 runtime. First launch extracts them to a versioned cache under `%LOCALAPPDATA%/Live Meeting Notes/portable`; later launches reuse it. Settings and meeting files retain their existing app-data paths.
 
-To build on Windows after npm run build:
+After building on Windows:
 
-    ./scripts/test-portable-windows.ps1
-    ./scripts/prepare-portable-windows.ps1 -AppDirectory src-tauri/target/release -OutputDirectory resources/portable
-    ./scripts/build-portable-windows.ps1 -PayloadDirectory resources/portable -Output dist/releases/Live-Meeting-Notes-0.4.0-windows-x64-portable.exe
-    ./scripts/verify-portable-windows.ps1 -Executable dist/releases/Live-Meeting-Notes-0.4.0-windows-x64-portable.exe
+```powershell
+./scripts/test-portable-windows.ps1
+./scripts/prepare-portable-windows.ps1 -AppDirectory src-tauri/target/release -OutputDirectory resources/portable
+./scripts/build-portable-windows.ps1 -PayloadDirectory resources/portable -Output dist/releases/Live-Meeting-Notes-0.5.0-windows-x64-portable.exe
+./scripts/verify-portable-windows.ps1 -Executable dist/releases/Live-Meeting-Notes-0.5.0-windows-x64-portable.exe
+```
 
-The builder omits .env and credential files from public executables. -IncludePrivateDefaults retains only the runtime .env for a private configured copy; never upload that copy. Version tags run the Windows workflow, verify offline CPU recognition, and publish the portable executable and checksum alongside Mac assets. Windows binaries remain unsigned. Bundled WebView2 is fixed at build time; updating it requires rebuilding the portable executable.
+Public packaging excludes `.env` and credential files. Windows builds are unsigned and enterprise policy may require approval. Fixed WebView2 updates require rebuilding the portable executable.
 
-## macOS releases
+## macOS
 
-Apple Silicon Macs (M1 or later) with macOS 12 or later are supported. Current WhisperX/PyTorch dependencies do not provide Intel Mac wheels, so Intel releases are not produced.
+The release pipeline targets Apple Silicon Macs. The native engine also supports Intel Mac builds from source. The app bundles its recognition runtime and model; BlackHole remains the system-audio routing prerequisite.
 
-On an Apple Silicon Mac, run npm run dist:mac and then npm run release:mac. The release script validates the app and Node architectures, signatures, microphone usage declaration, and packaged backend startup, then creates a DMG, ZIP, and SHA256SUMS.txt under dist/releases.
-
-Pushing a version tag such as v0.4.0 runs the Release macOS workflow. It also checks real CPU speech recognition on the Mac runner before publishing the DMG and ZIP to GitHub Releases. API keys are omitted from public releases; enter your API settings in the app for reuse in its app-data .env file.
-
-The app uses ad-hoc signatures and is not notarized. Python/WhisperX and BlackHole remain separate installation prerequisites. See the Mac release notes for details.
+Run `npm run dist:mac` then `npm run release:mac` to produce DMG, ZIP and checksums under `dist/releases`. The release script verifies executable architecture, signatures, microphone declarations, model assets and backend startup. Builds use ad-hoc signatures and are not notarized.
 
 ## License
 
-[MIT](LICENSE). Runtime/model notices: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+The app is [MIT licensed](LICENSE). The model uses the NVIDIA Open Model License; runtime/model notices are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

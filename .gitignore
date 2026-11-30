@@ -44,5 +44,6 @@ Thumbs.db
 .venv/
 __pycache__/
 src-tauri/target/
+native/target/
 src-tauri/gen/
 !python/requirements.txt
