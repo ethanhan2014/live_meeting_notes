@@ -4,7 +4,12 @@
 
 - Reproduced the exact capture queue overflow with a deterministic ten-minute simulation: 100 ms silence packets against 101 ms microphone intervals accumulate more than five seconds of unpaired microphone samples. Transcription runs on a separate actor; the affected local session metrics showed processing was keeping up.
 - Silence generation now fills elapsed time minus all loopback frames already sent, on both timeouts and signaled events with no packets. Two regression tests cover late wakeups and avoiding duplicate silence when captured audio already covers the interval. Both failed with the old fixed 100 ms behavior and passed with the correction.
-- Native Windows artifact and hardware results will be recorded after the rebuilt portable is checked.
+- All 105 Node tests, all 11 native Rust tests, the frontend build and Windows-target worker compilation passed locally.
+- An automated local capture probe was blocked before startup by Defender Exploit Guard event 1121 (2026-12-01 14:29:43 UTC), managed rule `01443614-CD74-433A-B99E-2ECDC07BFC25`. The probe set both gains to zero and would create no meeting files or AI calls; physical capture results are unavailable. No security policy was changed.
+- macOS Apple Silicon [CI run 46667778467](https://github.com/ethanhan2014/live_meeting_notes/actions/runs/46667778467) passed all 105 Node tests and 11 Rust tests, recognized the public six-second speech sample in 3,140 ms with word timing, and verified the 0.5.1 ARM64 DMG/ZIP.
+- Windows x64 [CI run 46667778444](https://github.com/ethanhan2014/live_meeting_notes/actions/runs/46667778444) passed 104 Node tests with one platform-specific skip and all 11 Rust tests. Portable extraction/resource verification, packaged CPU recognition (2,842 ms for the same six-second public sample) and live backend state through the Tauri GUI passed for commit `97d111f9343bac6e1c2297ff7dc2061862006aea`.
+- Delivered `Live-Meeting-Notes-0.5.1-windows-x64-portable.exe` and its `.sha256` file to `C:/Users/I849851/Downloads/`, preserving 0.5.0 and earlier downloads. Size: 949,009,920 bytes (about 906 MiB). The downloaded source artifact matched SHA256 `33460cb824532e0fc33358ab1ef28b1b6bc5529498a1e3cae940c38b33d3747d`; the copied file size matched. No tag or release was published.
+- Local first-launch extraction of the new Downloads EXE was blocked by the same managed Defender rule (event 1121, 2026-12-01 14:48:09 UTC). This is separate from the capture timing bug. Windows policy authorization is needed before physical-device validation can proceed; long real meetings remain unverified.
 
 ## Native sherpa-onnx / Nemotron rebuild (0.5.0)
 
