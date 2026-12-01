@@ -1,5 +1,11 @@
 # Verification record
 
+## Windows silent-output capture timing (0.5.1)
+
+- Reproduced the exact capture queue overflow with a deterministic ten-minute simulation: 100 ms silence packets against 101 ms microphone intervals accumulate more than five seconds of unpaired microphone samples. Transcription runs on a separate actor; the affected local session metrics showed processing was keeping up.
+- Silence generation now fills elapsed time minus all loopback frames already sent, on both timeouts and signaled events with no packets. Two regression tests cover late wakeups and avoiding duplicate silence when captured audio already covers the interval. Both failed with the old fixed 100 ms behavior and passed with the correction.
+- Native Windows artifact and hardware results will be recorded after the rebuilt portable is checked.
+
 ## Native sherpa-onnx / Nemotron rebuild (0.5.0)
 
 Implementation checks on 2026-11-30:

@@ -1,4 +1,6 @@
-# Live Meeting Notes 0.5.0
+# Live Meeting Notes 0.5.1
+
+Fixes gradual Windows audio capture overflow during silent system output. Silence now follows elapsed capture time, including empty audio events and late wakeups, while accounting for packets already received. The five-second overflow safeguard remains in place.
 
 Tauri desktop meeting transcription with a native Rust sherpa-onnx worker and the CPU INT8 `nemotron-speech-streaming-en-0.6b` model. Python, PyTorch, WhisperX and the separate alignment model have been removed from the shipped runtime.
 

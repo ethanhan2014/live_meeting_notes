@@ -823,6 +823,11 @@ fn send_samples(
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
+fn loopback_silence_frames(elapsed: Duration, sent_frames: usize) -> usize {
+    ((elapsed.as_secs_f64() * 48_000.0).round() as usize).saturating_sub(sent_frames)
+}
+
 #[cfg(target_os = "windows")]
 struct Loopback {
     stop: Arc<AtomicBool>,
@@ -896,14 +901,14 @@ fn start_loopback(tx: Sender<InputEvent>, overflow: Arc<AtomicBool>) -> Result<L
                     .start_stream()
                     .map_err(|error| format!("Could not start system audio loopback: {error}"))?;
                 let _ = ready.send(Ok(()));
+                let started = std::time::Instant::now();
+                let mut sent_frames = 0;
                 while !thread_stop.load(Ordering::Acquire) {
-                    if event.wait_for_event(100).is_err() {
-                        if thread_stop.load(Ordering::Acquire) {
-                            break;
-                        }
-                        send_samples(&tx, &overflow, Source::System, 48_000, vec![0.0; 4_800]);
-                        continue;
+                    let _ = event.wait_for_event(100);
+                    if thread_stop.load(Ordering::Acquire) {
+                        break;
                     }
+                    let mut received_audio = false;
                     loop {
                         let frames = capture
                             .get_next_nbr_frames()
@@ -928,7 +933,15 @@ fn start_loopback(tx: Sender<InputEvent>, overflow: Arc<AtomicBool>) -> Result<L
                                 })
                                 .collect()
                         };
+                        sent_frames += count as usize;
+                        received_audio |= count > 0;
                         send_samples(&tx, &overflow, Source::System, 48_000, mono);
+                    }
+                    if !received_audio {
+                        // Silent output can signal empty events; use elapsed time so late wakes do not accumulate drift.
+                        let silence = loopback_silence_frames(started.elapsed(), sent_frames);
+                        sent_frames += silence;
+                        send_samples(&tx, &overflow, Source::System, 48_000, vec![0.0; silence]);
                     }
                 }
                 let _ = client.stop_stream();
@@ -963,9 +976,41 @@ fn start_loopback(tx: Sender<InputEvent>, overflow: Arc<AtomicBool>) -> Result<L
 
 #[cfg(test)]
 mod tests {
-    use super::{drain_pending_samples, mix_samples, resample_to_16khz, CaptureSettings};
+    use super::{
+        drain_pending_samples, loopback_silence_frames, mix_samples, resample_to_16khz,
+        CaptureSettings, SourceState,
+    };
     use std::collections::VecDeque;
     use std::f32::consts::TAU;
+    use std::time::Duration;
+
+    #[test]
+    fn silent_loopback_does_not_overflow_after_ten_minutes_of_late_wakeups() {
+        let mut mic = SourceState::new(16_000).unwrap();
+        let mut system = SourceState::new(16_000).unwrap();
+        let mut sent_frames = 0;
+        for tick in 1..=6_000 {
+            mic.push(&[0.25; 1_616])
+                .expect("Microphone queue overflowed during silent output");
+            let silence = loopback_silence_frames(Duration::from_millis(tick * 101), sent_frames);
+            sent_frames += silence;
+            system.push(&vec![0.0; silence / 3]).unwrap();
+            let paired = mic.samples.len().min(system.samples.len()) / 1_600 * 1_600;
+            mic.samples.drain(..paired);
+            system.samples.drain(..paired);
+        }
+        assert!(mic.samples.len() < 1_600 && system.samples.len() < 1_600);
+    }
+
+    #[test]
+    fn silent_loopback_accounts_for_audio_already_received() {
+        assert_eq!(
+            loopback_silence_frames(Duration::from_millis(1_101), 48_000),
+            4_848
+        );
+        assert_eq!(loopback_silence_frames(Duration::from_secs(1), 48_000), 0);
+        assert_eq!(loopback_silence_frames(Duration::from_secs(1), 48_480), 0);
+    }
 
     #[test]
     fn sinc_resampling_preserves_voice_band_and_rejects_aliases() {
